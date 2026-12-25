@@ -39,6 +39,7 @@ extras = [
     "libxshmfence1", "libxcb-randr0", "libxcb-shm0", "libx11-xcb1",
     "libxcb1", "libx11-6", "libxcb-glx0", "libxext6", "libxfixes3",
     "libxxf86vm1", "libxau6", "libxdmcp6", "libffi8",
+    "libwayland-client0", "libwayland-server0", "libelf1t64",
 ]
 
 to_dl = list(want)

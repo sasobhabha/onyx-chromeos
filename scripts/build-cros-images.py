@@ -223,6 +223,14 @@ SectionDevice."Headphone".0 {
                 copy_file(full, f"{OVERLAY}/usr/lib64/{fn}", None if os.path.islink(full) else 0o755)
 
     install_deb_libs(deb_lib)
+    # swtpm looks for libswtpm_libtpms.so.0; Debian keeps it in a subdirectory
+    swtpm_lib = os.path.join(deb_lib, "swtpm", "libswtpm_libtpms.so.0.0.0")
+    if os.path.exists(swtpm_lib):
+        copy_file(swtpm_lib, f"{OVERLAY}/usr/lib64/libswtpm_libtpms.so.0.0.0", 0o755)
+        swtpm_link = f"{OVERLAY}/usr/lib64/libswtpm_libtpms.so.0"
+        if os.path.lexists(swtpm_link):
+            os.unlink(swtpm_link)
+        os.symlink("libswtpm_libtpms.so.0.0.0", swtpm_link)
     # Install our ChromeOS-to-Mesa 25.0.7 Panfrost libgbm shim + libgbm_mesa.so.1
     copy_file(f"{ROOT}/shim/out/libgbm_mesa.so.1", f"{OVERLAY}/usr/lib64/libgbm_mesa.so.1", 0o755)
     copy_file(f"{ROOT}/shim/out/libgbm.so.1.0.0", f"{OVERLAY}/usr/lib64/libgbm.so.1.0.0", 0o755)
