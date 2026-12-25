@@ -12,10 +12,12 @@ internal eMMC (`/dev/mmcblk0`) was never written.
 - Panel: `amazon,onyx-jd9365d-kd-hsd`, mode `800x1280`, connector
   `card1-DSI-1` is `connected`, `enabled=enabled`, `dpms=On`, backlight on.
 - Chrome logs `Test-modeset succeeded` and `Modeset succeeded` on `card1`.
-- Wi-Fi is connected (home network), DHCP `192.168.5.188/22`, gateway
-  `192.168.4.1`, DNS `75.75.75.75` / `75.75.76.76`.
-- Wi-Fi SSH works at `root@192.168.5.188` with key `out/onyx_key`.
-- USB Ethernet (`usb0`, `172.16.42.1`) is stopped at runtime.
+- Wi-Fi is connected (home network); the interface and IP can change across
+  boots (observed `wlan1` at `192.168.5.188` and `wlan0` at `192.168.5.148`),
+  gateway `192.168.4.1`, DNS `75.75.75.75` / `75.75.76.76`.
+- Wi-Fi SSH works at `root@<tablet-ip>` with key `out/onyx_key`.
+- USB Ethernet (`usb0`, `172.16.42.1`) is stopped, and the debug boot service
+  (`/etc/init/onyx-debug.conf`) is removed. Wi-Fi internet and SSH work.
 - Kernel version `7.4.0-onyx-cros`; kernel `Image` remains the original
   `28215808`-byte file dated Dec 24 19:04.
 
@@ -146,9 +148,10 @@ Runtime watcher installed on the SD rootfs (persists across reboot):
 - `/usr/local/bin/onyx-wifi-route` (copy in this repo:
   `scripts/onyx-wifi-route.sh`) — polls `/var/log/net.log` for
   `OnIPConfigUpdatedFromDHCP: DHCP lease acquired`, parses the DHCP gateway
-  and address, then runs:
-  - `ip route replace "$gw/32" dev wlan1`
-  - `ip route replace default via "$gw" dev wlan1 src "$wip"`
+  and address, finds the interface that owns that address (`wlan0` or
+  `wlan1`), then runs:
+  - `ip route replace "$gw/32" dev "$dev"`
+  - `ip route replace default via "$gw" dev "$dev" src "$wip"`
   - Logs to `/var/log/onyx-wifi-route.log`.
 - `/etc/init/onyx-wifi-route.conf` (copy in this repo:
   `scripts/onyx-wifi-route.conf`) — Upstart job starting on `started shill`,
@@ -160,9 +163,11 @@ To start it without reboot:
 initctl start onyx-wifi-route
 ```
 
-The watcher supports `wlan1` with fallback to `wlan0`.
+Important: do not hard-code `wlan1`. After a reboot shill may use `wlan0`
+(seen at `192.168.5.148`), while `wlan1` still exists but is DOWN. The
+watcher selects the interface that owns the DHCP IP.
 
-## 3. USB Ethernet stopped (runtime)
+## 3. USB Ethernet stopped and debug service removed
 
 The original USB gadget service `onyx-debug` runs `/usr/sbin/onyx-usb-setup`
 in a loop; it creates a NCM+ACM gadget and `usb0` with `172.16.42.1/24`,
@@ -177,21 +182,31 @@ ip link set usb0 down
 ip addr flush dev usb0
 ip route del 172.16.42.0/24 dev usb0
 printf '' > /sys/kernel/config/usb_gadget/onyx/UDC   # unbinds gadget; state becomes "not attached"
+rm -f /etc/init/onyx-debug.conf
 ```
 
 Result: `usb0` has no IP and is DOWN; UDC state is `not attached`; no
 `onyx-usb-setup` or `udhcpd` running. SSH now uses Wi-Fi only
-(`root@192.168.5.188`).
+(`root@<tablet-ip>`).
+
+Because `/etc/init/onyx-debug.conf` was deleted, USB Ethernet should not
+return after reboot. `onyx-usb-setup` also started `sshd`, so a small
+SSH-only boot job was added instead:
+
+- `/etc/init/onyx-sshd.conf` (copy in this repo: `scripts/onyx-sshd.conf`)
+  — creates the host keys if missing and starts `/usr/sbin/sshd` on port 22
+  without creating any USB gadget or Ethernet interface.
+
+When adding a new Upstart job while the system is already running, run
+`initctl reload-configuration` before `initctl start <job>`.
 
 Caveats:
 
-- This stop is runtime only. `onyx-debug` has `start on started boot-services`,
-  so USB Ethernet returns after a reboot unless that job/script is edited.
-- `onyx-usb-setup` also starts `sshd`; if disabling it permanently, keep or
-  replace the sshd startup so Wi-Fi SSH still works.
-- If re-enabling USB Ethernet, fix or remove the buggy `ONYX_WIFI_ROUTE`
-  block in `/usr/sbin/onyx-usb-setup` (it uses DNS as the gateway); the
-  `onyx-wifi-route` watcher already handles the route.
+- `/usr/sbin/onyx-usb-setup` itself is still on disk but is no longer called
+  at boot. It contains a buggy `ONYX_WIFI_ROUTE` block (uses DNS as the
+  gateway); the `onyx-wifi-route` watcher handles the route instead.
+- USB NCM SSH (`172.16.42.1`) and the ttyGS0 serial shell are gone. Recovery
+  access is Wi-Fi SSH or U-Boot fastboot/Omarchy.
 - Killing patterns with `pkill -f` over SSH can match the SSH command line
   itself; use `pkill -x udhcpd` or the bracket trick instead.
 
@@ -212,6 +227,8 @@ These changes are in the working tree / repository scripts:
   sysfs, repo-relative `ROOT`.
 - `scripts/cros-ssh.sh`: repo-relative SSH key via `ONYX_SSH_KEY` or
   `out/onyx_key`.
+- `scripts/onyx-sshd.conf`: SSH-only Upstart job replacing the removed
+  `onyx-debug` service.
 - `shim/libgbm_cros.c`: ChromeOS `minigbm` ABI shim delegating to Mesa
   `libgbm_mesa.so.1` (SONAME `libgbm.so.1`).
 
@@ -250,6 +267,8 @@ sync
   if normal reboot hangs.
 - `/tmp` on ChromeOS is `noexec`; run helper binaries from `/usr/local/`.
 - `initctl stop ui` can hang; use `initctl stop --no-wait ui`.
+- After adding a new Upstart job live, run `initctl reload-configuration`
+  before starting it.
 - ChromeOS rootfs is ext2 mounted rw on this install; changes under
   `/usr/local`, `/etc/init`, `/var/log` persist on the SD card.
 - Use `ssh -i out/onyx_key root@<tablet-ip>` for ChromeOS; Omarchy uses

@@ -13,7 +13,7 @@ Native bare-metal port of **ChromeOS 150 (`staryu`, MediaTek MT8186 ARM64 recove
 - **MT6631 Wi-Fi & Bluetooth**, **Goodix GT9110 multi-touch**, **backlight**, **software TPM (`swtpm`)**, and **USB NCM SSH (`172.16.42.1`)** working
 - **Working display on the KD/HSD panel** (`amazon,onyx-jd9365d-kd-hsd`): JD9365D KD/HSD support cherry-picked from `onyx-linux` patch 0069 into the panel and MediaTek DRM modules, with the **2 GB DTB kept** (panel compatible patched to KD/HSD, original saved as backup). 3 GB DTB test broke boot and is not used.
 - **Wi-Fi internet**: boot watcher adds the main-table IPv4 default route because this kernel has `CONFIG_IP_ADVANCED_ROUTER` unset (no IPv4 policy routing); `shill` reports `online`.
-- **USB Ethernet runtime stop**: `usb0` is down, `udhcpd` killed, and the gadget unbound; SSH is over Wi-Fi. See [`docs/LIVE-FIXES.md`](docs/LIVE-FIXES.md).
+- **USB Ethernet stopped and debug service removed**: `onyx-debug` removed, `usb0` down, `udhcpd` killed, gadget unbound; Wi-Fi SSH starts from a small `onyx-sshd` job. See [`docs/LIVE-FIXES.md`](docs/LIVE-FIXES.md).
 - **2 GiB RAM optimization**: 16 non-essential telemetry/crash/debug daemons disabled (~1 GiB RAM free on desktop) + ZRAM swap
 - **100% eMMC-safe**: Flashes strictly to microSD (`mmc 1`) with 12-partition ChromeOS GPT (`p1=STATE`, `p3=ROOT-A`, `p8=OEM`, `p12=pmos_root` for native U-Boot `boot_sd`)
 
@@ -42,6 +42,7 @@ Native bare-metal port of **ChromeOS 150 (`staryu`, MediaTek MT8186 ARM64 recove
 - `scripts/flash-cros-to-sd.sh` — Writes the 12-partition ChromeOS GPT and flashes `STATE`/`OEM`/`pmos_root`/`ROOT-A` to microSD (`mmc 1`) via U-Boot fastboot
 - `scripts/cros-ssh.sh` — Convenience SSH wrapper over USB NCM (`root@172.16.42.1`), with `ONYX_SSH_KEY` override for Wi-Fi SSH
 - `scripts/onyx-wifi-route.sh` / `scripts/onyx-wifi-route.conf` — ChromeOS Wi-Fi default-route watcher and Upstart job
+- `scripts/onyx-sshd.conf` — SSH-only Upstart job (replaces the removed `onyx-debug` service)
 
 ## Installation Guide
 
@@ -91,7 +92,7 @@ python3 scripts/build-cros-images.py
 
 ## Live Fixes After Flash
 
-See [`docs/LIVE-FIXES.md`](docs/LIVE-FIXES.md) for the exact post-flash changes: KD/HSD panel cherry-pick and module deployment, the 2 GB DTB panel-compatible patch and backups, the Wi-Fi default-route watcher (`/usr/local/bin/onyx-wifi-route` + `/etc/init/onyx-wifi-route.conf`), the runtime USB Ethernet stop, and recovery steps.
+See [`docs/LIVE-FIXES.md`](docs/LIVE-FIXES.md) for the exact post-flash changes: KD/HSD panel cherry-pick and module deployment, the 2 GB DTB panel-compatible patch and backups, the Wi-Fi default-route watcher (`/usr/local/bin/onyx-wifi-route` + `/etc/init/onyx-wifi-route.conf`), the USB Ethernet stop and debug-service removal, and recovery steps.
 
 ## Related Projects
 
