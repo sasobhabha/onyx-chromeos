@@ -1,0 +1,23 @@
+# Proprietary ChromeOS recovery images, downloaded packages, kernel build outputs, and compiled binaries
+dl/
+deb/
+ref/
+out/
+kout-cros/
+conn-cros/
+shim/out/
+__pycache__/
+*.ko
+*.o
+*.cmd
+*.mod
+*.mod.c
+*.order
+Module.symvers
+*.img
+*.simg
+*.bin
+*.bin.zip
+*.log
+*.png
+*.ppm
